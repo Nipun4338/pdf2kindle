@@ -1,5 +1,6 @@
 """Write a Kindle-friendly EPUB 3 (with an EPUB 2 NCX for older Kindles) by hand."""
 
+import re
 import uuid
 import zipfile
 from dataclasses import dataclass, field
@@ -14,6 +15,9 @@ from pathlib import Path
 KINDLE_PACKAGE_LANGS = {"en"}
 
 FONT_FILES = ("NotoSerifBengali-Regular.ttf", "NotoSerifBengali-Bold.ttf")
+
+# Characters XML 1.0 forbids. PDF text layers contain them, and one makes a book unreadable.
+_NOT_XML = re.compile("[^\t\n\r\x20-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
 
 CSS = """\
 body { margin: 0 2%; line-height: 1.5; }
@@ -213,6 +217,8 @@ def write_epub(book: EpubBook, out: Path) -> int:
             zipfile.ZIP_DEFLATED,
         )
         for name, data in files.items():
+            if isinstance(data, str):
+                data = _NOT_XML.sub("", data)
             z.writestr(f"OEBPS/{name}", data, zipfile.ZIP_DEFLATED)
     tmp.replace(out)
     return out.stat().st_size

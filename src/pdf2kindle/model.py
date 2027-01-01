@@ -36,6 +36,7 @@ class Figure:
     x1: float
     top: float
     bottom: float
+    vector: bool = False  # drawn with lines and shapes rather than an embedded image
 
 
 @dataclass

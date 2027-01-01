@@ -16,6 +16,14 @@ from tests.fixtures import BIJOY_LINES
         ("cÖwZ‡e`b", "প্রতিবেদন"),
         ("Rb¨", "জন্য"),
         ("1971", "১৯৭১"),
+        ("kvšÍ", "শান্ত"),  # glyphs that stand for a whole or subscript conjunct part
+        ("¯Í‡i", "স্তরে"),
+        ("¸iæ", "গুরু"),
+        ("`ªæZ", "দ্রুত"),
+        ("VvÛv", "ঠান্ডা"),
+        ("D™¢e", "উদ্ভব"),
+        ("¯‹zj", "স্কুল"),  # half form + subscript: one hasanta, not two
+        ("¯Œz", "স্ক্রু"),
         *BIJOY_LINES,
     ],
 )

@@ -51,7 +51,8 @@ class Store:
     def __init__(self, root: Path):
         self.root = root
         self.root.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.Lock()
+        # Held while reading too: Windows refuses to replace meta.json while it is open.
+        self._lock = threading.RLock()
 
     def dir(self, cid: str) -> Path:
         if not cid.isalnum():
@@ -84,15 +85,17 @@ class Store:
 
     def load(self, cid: str) -> dict:
         path = self.dir(cid) / "meta.json"
-        if not path.exists():
-            raise KeyError(cid)
-        return json.loads(path.read_text(encoding="utf-8"))
+        with self._lock:
+            if not path.exists():
+                raise KeyError(cid)
+            return json.loads(path.read_text(encoding="utf-8"))
 
     def save(self, cid: str, meta: dict) -> None:
         path = self.dir(cid) / "meta.json"
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
-        os.replace(tmp, path)
+        with self._lock:
+            tmp.write_text(json.dumps(meta, ensure_ascii=False, indent=1), encoding="utf-8")
+            os.replace(tmp, path)
 
     def update(self, cid: str, **changes) -> dict:
         with self._lock:
@@ -212,7 +215,7 @@ def analyse(
                 lang=bengali.detect_lang(text) if text else "en",
                 reason=verdict.reason,
                 lines=verdict.lines,
-                figures=raw.figures if not verdict.needs_ocr else [],
+                figures=verdict.figures,
             )
             if verdict.needs_ocr:
                 if not langs:

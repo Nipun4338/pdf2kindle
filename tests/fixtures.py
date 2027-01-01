@@ -4,9 +4,12 @@ Chromium (via Playwright) makes realistic, properly shaped PDFs with bookmarks; 
 fixture is written by hand because it needs a font literally named SutonnyMJ.
 """
 
+import io
+import textwrap
 from pathlib import Path
 
 import pypdfium2 as pdfium
+from PIL import Image
 
 FONT_DIR = Path(__file__).resolve().parents[1] / "src" / "pdf2kindle" / "assets" / "fonts"
 
@@ -149,6 +152,71 @@ def bijoy_pdf(out: Path) -> Path:
         len(objs) + 1,
         xref,
     )
+    out.write_bytes(bytes(data))
+    return out
+
+
+WRAPPED = textwrap.wrap(" ".join(EN_PARAGRAPHS * 3), 85)
+
+
+def prose(top: int, count: int, x: int = 70, lines: list[str] = WRAPPED) -> list[tuple]:
+    """`count` lines of 12pt text for `drawn_pdf`, 16pt apart."""
+    return [(x, top + i * 16, 12, lines[i % len(lines)]) for i in range(count)]
+
+
+def drawn_pdf(
+    out: Path,
+    pages: list[list[tuple]],
+    *,
+    ops: bytes = b"",
+    image: Image.Image | None = None,
+    crop: tuple[int, int, int, int] | None = None,
+    title: bytes = b"",
+) -> Path:
+    """An A4 PDF with exact control of the layout, for cases Chromium can't produce.
+
+    Each page is a list of (x, distance from the top, font size, text). `ops` is drawn first on
+    every page and may use `image` as /Im.
+    """
+    font = b"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>"
+    objs = [b"<< /Type /Catalog /Pages 2 0 R >>", b"", font, b"<< /Title (" + title + b") >>"]
+    resources = b"/Font << /F1 3 0 R >>"
+    if image:
+        buf = io.BytesIO()
+        image.convert("RGB").save(buf, "JPEG")
+        objs.append(
+            b"<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB "
+            b"/BitsPerComponent 8 /Filter /DCTDecode /Length %d >>\nstream\n"
+            % (*image.size, len(buf.getvalue()))
+            + buf.getvalue()
+            + b"\nendstream"
+        )
+        resources += b" /XObject << /Im 5 0 R >>"
+    kids = []
+    for items in pages:
+        stream = ops + b"\n"
+        for x, top, size, text in items:
+            raw = text.encode("cp1252")
+            for special in (b"\\", b"(", b")"):
+                raw = raw.replace(special, b"\\" + special)
+            stream += b"BT /F1 %d Tf %d %d Td (%s) Tj ET\n" % (size, x, 842 - top, raw)
+        objs.append(b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream")
+        objs.append(
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+            + (b"/CropBox [%d %d %d %d] " % crop if crop else b"")
+            + b"/Resources << %s >> /Contents %d 0 R >>" % (resources, len(objs))
+        )
+        kids.append(b"%d 0 R" % len(objs))
+    objs[1] = b"<< /Type /Pages /Kids [%s] /Count %d >>" % (b" ".join(kids), len(kids))
+    data, offsets = bytearray(b"%PDF-1.4\n"), []
+    for n, obj in enumerate(objs, 1):
+        offsets.append(len(data))
+        data += b"%d 0 obj\n" % n + obj + b"\nendobj\n"
+    xref = len(data)
+    data += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    data += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    data += b"trailer\n<< /Size %d /Root 1 0 R /Info 4 0 R >>\n" % (len(objs) + 1)
+    data += b"startxref\n%d\n%%%%EOF\n" % xref
     out.write_bytes(bytes(data))
     return out
 
