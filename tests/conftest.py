@@ -63,9 +63,11 @@ def epubcheck():
 
 
 def _kindle_previewer() -> list[str] | None:
-    """Command prefix for Kindle Previewer 3's converter, if installed."""
+    """Command prefix for Kindle Previewer's converter (version 4, else 3), if installed."""
     if os.environ.get("KINDLE_PREVIEWER"):
         return [os.environ["KINDLE_PREVIEWER"]]
+    if v4 := shutil.which("kindlepreviewer4"):
+        return [v4]
     bat = Path(os.environ.get("APPDATA", "")) / "Amazon" / "kindlepreviewer.bat"
     return ["cmd", "/c", str(bat)] if os.name == "nt" and bat.exists() else None
 
@@ -75,24 +77,24 @@ def kindle_convert():
     """Run Amazon's own EPUB → Kindle conversion; returns (status, errors)."""
     cmd = _kindle_previewer()
     if not cmd:
-        pytest.skip("Kindle Previewer 3 is not installed")
+        pytest.skip("Kindle Previewer is not installed")
+    dash = "--" if "previewer4" in cmd[-1].lower() else "-"  # version 4 changed its options
 
     def convert(epub: Path) -> tuple[str, list[str]]:
         with tempfile.TemporaryDirectory() as tmp:
             src, out = Path(tmp) / "book.epub", Path(tmp) / "out"
             shutil.copy(epub, src)
             out.mkdir()  # the converter silently does nothing if this doesn't exist
-            subprocess.run(
-                [*cmd, str(src), "-convert", "-output", str(out), "-locale", "en"],
-                capture_output=True,
-                timeout=900,
-            )
-            with open(out / "Summary_Log.csv", encoding="utf-8-sig") as f:
+            options = [f"{dash}convert", f"{dash}output", str(out), f"{dash}locale", "en"]
+            result = subprocess.run([*cmd, str(src), *options], capture_output=True, timeout=900)
+            summary_log = out / "Summary_Log.csv"
+            assert summary_log.exists(), result.stdout.decode("utf-8", "replace")
+            with open(summary_log, encoding="utf-8-sig") as f:
                 header, row = list(csv.reader(f))[:2]
             summary = dict(zip(header, row, strict=False))
             errors = []
             log = Path(summary["Log File Path"])
-            if log.exists():
+            if log.is_file():  # no log at all when the converter itself is broken
                 with open(log, encoding="utf-8-sig") as f:
                     errors = [r[1] for r in csv.reader(f) if r and r[0] == "Error"]
             return summary["Conversion Status"], errors
