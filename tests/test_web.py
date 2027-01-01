@@ -3,6 +3,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
+from pdf2kindle.conversion import ETA_WINDOW, remaining_seconds
 from pdf2kindle.web import create_app
 from tests.conftest import NoOcr, epub_text
 
@@ -81,6 +82,14 @@ def test_upload_review_export_download(client, pdfs, tmp_path):
     assert "Part One: The Island" in nav and "Footnote page" in nav and "The Storm" not in nav
     assert "<dc:creator>A. Writer</dc:creator>" in opf
     assert "The lighthouse keeper" in epub_text(book)
+
+
+def test_time_remaining_follows_recent_speed():
+    assert remaining_seconds([0.0, 1.0], 50) is None  # too early to tell
+    assert remaining_seconds([float(n) for n in range(20)], 0) is None
+    assert remaining_seconds([2.0 * n for n in range(20)], 30) == 60
+    fast_then_slow = [0.01 * n for n in range(100)] + [10.0 + 3 * n for n in range(ETA_WINDOW)]
+    assert remaining_seconds(fast_then_slow, 20) == 60
 
 
 def test_page_mode_toggle_and_thumbnail(client, pdfs):

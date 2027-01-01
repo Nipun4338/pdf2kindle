@@ -7,6 +7,7 @@ import time
 import pytest
 import uvicorn
 
+from pdf2kindle.conversion import Settings, Status
 from pdf2kindle.web import create_app
 from tests.conftest import epub_text
 
@@ -14,11 +15,15 @@ pytestmark = pytest.mark.e2e
 
 
 @pytest.fixture(scope="module")
-def server(tmp_path_factory):
+def app(tmp_path_factory):
+    return create_app(tmp_path_factory.mktemp("data"))
+
+
+@pytest.fixture(scope="module")
+def server(app):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    app = create_app(tmp_path_factory.mktemp("data"))
     srv = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
     thread = threading.Thread(target=srv.run, daemon=True)
     thread.start()
@@ -74,3 +79,22 @@ def test_scanned_bengali_pdf_to_epub(browser, server, pdfs, tmp_path, epubcheck,
     out = convert_in_ui(browser, server, pdfs["scanned_bn"], tmp_path, "নদীর গল্প")
     epubcheck(out)
     assert "মাঝি" in epub_text(out)
+
+
+def test_list_shows_progress_without_reloading(app, browser, server):
+    store = app.state.store
+    cid = store.create("slow.pdf", b"%PDF", Settings())  # never submitted, so only we change it
+    page = browser.new_page()
+    page.goto(server)
+    page.evaluate("window.sameLoad = true")
+    row = page.locator("tr", has_text="slow.pdf")
+    progress = {"done": 40, "total": 200, "remaining": 600}
+    store.update(cid, status=Status.PROCESSING, progress=progress)
+    row.locator("text=40/200").wait_for(timeout=10_000)
+    assert row.locator(".remaining").inner_text() == "about 10 min left"
+    store.update(cid, status=Status.READY, progress={"done": 200, "total": 200})
+    row.locator(".badge.ready").wait_for(timeout=10_000)
+    assert row.locator(".remaining").inner_text() == ""
+    assert page.evaluate("window.sameLoad") is True
+    page.close()
+    store.delete(cid)

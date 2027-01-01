@@ -7,7 +7,8 @@
 {% if c.status in ("queued", "processing") %}
 <section class="card" id="progress" data-status-url="/conversions/{{ c.id }}/status">
   <p><span class="badge {{ c.status }}" id="status">{{ c.status }}</span>
-    <span id="count">{{ c.progress.done }} / {{ c.progress.total or "?" }} pages</span></p>
+    <span id="count">{{ c.progress.done }} / {{ c.progress.total or "?" }} pages</span>
+    <span id="remaining" class="muted"></span></p>
   <progress id="bar" max="{{ c.progress.total or 1 }}" value="{{ c.progress.done }}"></progress>
   <p class="muted">Scanned pages are OCR'd and can take a while. You can leave this page; the
     conversion keeps running.</p>
