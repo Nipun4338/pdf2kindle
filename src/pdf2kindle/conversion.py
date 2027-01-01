@@ -19,8 +19,9 @@ from PIL import Image
 from pdf2kindle import bengali, classify, layout
 from pdf2kindle.assemble import ImageSettings, assemble, jpeg
 from pdf2kindle.epub import write_epub
-from pdf2kindle.model import PageKind, PageMode, PageResult, TocEntry
-from pdf2kindle.ocr import OCR_DPI, Engine, default_engine, preprocess
+from pdf2kindle.model import Line, PageKind, PageMode, PageResult, TocEntry
+from pdf2kindle.ocr import OCR_DPI, Engine, default_engine, find_boxed_number, preprocess
+from pdf2kindle.ocr_cleanup import UNREAD_NUMBER
 from pdf2kindle.pdf import SourcePdf, iter_raw_pages
 
 log = logging.getLogger(__name__)
@@ -147,11 +148,33 @@ def _ocr_langs(engine: Engine, setting: str) -> str:
     return "+".join(langs)
 
 
+def _read_boxed_numbers(image: Image.Image, lines: list[Line], engine: Engine) -> list[Line]:
+    """`lines` with the nonsense read from a boxed chapter number replaced by the number."""
+    read_number = getattr(engine, "read_number", None)
+    if not read_number or not lines:
+        return lines
+    usual = sorted(ln.size for ln in lines)[len(lines) // 2]
+    suspects = [ln for ln in lines if ln.size >= 1.5 * usual]
+    first = min(lines, key=lambda ln: ln.top)
+    if first.top > 0.15 * image.height:  # OCR may have skipped a box in the space above the text
+        space = (0.05 * image.height, first.top - usual)
+        suspects.append(Line("", first.x0, first.x1, *space, usual * 2))
+    for line in suspects:
+        number = find_boxed_number(image, line)
+        if number is not None:
+            line.text, line.boxed = read_number(number) or UNREAD_NUMBER, True
+            middle = (line.top + line.bottom) / 2
+            rest = [ln for ln in lines if ln is not line and not ln.top < middle < ln.bottom]
+            return sorted([*rest, line], key=lambda ln: ln.top)
+    return lines
+
+
 def ocr_page(
     src: SourcePdf, index: int, width: float, height: float, engine: Engine, langs: str
 ) -> tuple[list, float]:
     image = preprocess(src.render(index, dpi=OCR_DPI), OCR_DPI)
     lines, confidence = engine.recognize(image, langs)
+    lines = _read_boxed_numbers(image, lines, engine)
     # Pixel → point coordinates (deskew may have grown the canvas slightly; close enough).
     sx, sy = width / image.width, height / image.height
     for ln in lines:

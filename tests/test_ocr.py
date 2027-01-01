@@ -5,8 +5,15 @@ from PIL import Image, ImageDraw
 
 from pdf2kindle import bengali
 from pdf2kindle.conversion import Settings, Store, analyse, export
-from pdf2kindle.model import PageMode
-from pdf2kindle.ocr import TesseractEngine, Word, deskew, merge_english, otsu_threshold
+from pdf2kindle.model import Line, PageMode
+from pdf2kindle.ocr import (
+    TesseractEngine,
+    Word,
+    deskew,
+    find_boxed_number,
+    merge_english,
+    otsu_threshold,
+)
 from tests.conftest import epub_text
 
 
@@ -81,6 +88,27 @@ def test_mixed_reading_only_runs_when_english_is_likely(only, mixed, passes, exp
 )
 def test_visarga_misread_as_pound_sign(raw, fixed):
     assert bengali.normalize_ocr(raw) == fixed
+
+
+@pytest.mark.parametrize("rule", [0, 30])
+def test_boxed_chapter_number_is_found(rule):
+    page = Image.new("L", (2400, 3000), 255)
+    draw = ImageDraw.Draw(page)
+    if rule:
+        draw.rectangle((300, 560 - rule // 2, 2100, 560 + rule // 2), fill=0)
+    draw.rectangle((1100, 500, 1300, 620), fill=0)
+    draw.rectangle((1180, 530, 1200, 590), fill=255)  # the "digit"
+    number = find_boxed_number(page, Line("সস", 300, 2100, 500, 620, 120))
+    assert number is not None and number.getpixel((0, 0)) == 255
+    assert number.width < 400
+
+
+def test_ordinary_heading_is_not_a_boxed_number():
+    page = Image.new("L", (2400, 3000), 255)
+    draw = ImageDraw.Draw(page)
+    for x in range(600, 1800, 60):  # strokes of large letters
+        draw.rectangle((x, 500, x + 18, 620), fill=0)
+    assert find_boxed_number(page, Line("কালো বিড়াল", 600, 1800, 500, 620, 120)) is None
 
 
 @pytest.mark.ocr

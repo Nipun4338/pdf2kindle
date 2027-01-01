@@ -3,6 +3,7 @@
 import os
 import re
 import shutil
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -128,6 +129,41 @@ def merge_english(mixed: list[Word], bengali_only: list[Word]) -> list[Word]:
     return sorted(words, key=lambda w: (w.line, w.left))
 
 
+def find_boxed_number(image: Image.Image, line: Line) -> Image.Image | None:
+    """The number of a chapter heading printed white on a black box, as black on white.
+
+    OCR reads the box, and the rule often drawn through it, as a line of large nonsense.
+    """
+    height = line.bottom - line.top
+    top, bottom = max(0, int(line.top - height * 0.6)), int(line.bottom + height * 0.6)
+    strip = image.crop((0, top, image.width, min(image.height, bottom)))
+    cell = max(1, image.width // 600)
+    small = strip.resize(
+        (max(1, strip.width // cell), max(1, strip.height // cell)), Image.Resampling.BOX
+    )
+    dark = small.point(lambda p: 255 if p < 128 else 0)
+    # Only a solid area survives thinning; letters don't, and a thick rule needs more of it.
+    for thinning in (5, 7, 9):
+        found = dark.filter(ImageFilter.MinFilter(thinning)).getbbox()
+        if not found:
+            return None
+        edge = thinning // 2
+        left, upper, right, lower = (
+            (v + grow) * cell for v, grow in zip(found, (-edge, -edge, edge, edge), strict=True)
+        )
+        width, tall = right - left, lower - upper
+        if width <= 0.15 * image.width and 0.5 < width / tall < 4:
+            break
+    else:
+        return None
+    inset_x, inset_y = width * 0.08, tall * 0.1
+    inside = strip.crop(
+        (int(left + inset_x), int(upper + inset_y), int(right - inset_x), int(lower - inset_y))
+    )
+    number = ImageOps.invert(inside)
+    return ImageOps.expand(number, max(1, number.height // 3), 255)
+
+
 class TesseractEngine:
     name = "tesseract"
 
@@ -173,6 +209,24 @@ class TesseractEngine:
             for i, text in enumerate(data["text"])
             if text.strip()
         ]
+
+    def read_number(self, image: Image.Image) -> str:
+        """The Bengali number in `image`, or "" if it can't be read."""
+        ink = ImageOps.invert(image.filter(ImageFilter.MedianFilter(5))).getbbox()
+        if not ink:
+            return ""
+        votes: Counter[str] = Counter()
+        for version in (image, image.crop(ink)):
+            version = version.resize((max(1, version.width * 40 // version.height), 40))
+            version = ImageOps.expand(version, 20, 255)
+            for mode in (7, 13):
+                text = self._tess.image_to_string(
+                    version, lang=BENGALI_ONLY, config=f"--psm {mode}"
+                )
+                text = text.strip(" .।-\n\f").replace("8", "৪")  # the same shape
+                if re.fullmatch("[০-৯]{1,3}", text):
+                    votes[text] += 1
+        return votes.most_common(1)[0][0] if votes else ""
 
     def recognize(self, image: Image.Image, langs: str) -> tuple[list[Line], float]:
         found = self._words(image, BENGALI_ONLY if "ben" in langs else langs)
