@@ -1,5 +1,15 @@
 // Progress polling for a running Conversion, and a friendlier file picker.
 (() => {
+  const timeLeft = (s) => {
+    if (s.status !== "processing" || !s.total) return "";
+    if (s.done >= s.total) return "· finishing…";
+    if (s.remaining === undefined) return "· estimating time left…";
+    const minutes = Math.round(s.remaining / 60);
+    if (minutes < 1) return "· less than a minute left";
+    if (minutes < 60) return `· about ${minutes} min left`;
+    return `· about ${Math.floor(minutes / 60)} h ${minutes % 60} min left`;
+  };
+
   const progress = document.getElementById("progress");
   if (progress) {
     const poll = async () => {
@@ -8,6 +18,7 @@
         const s = await res.json();
         document.getElementById("status").textContent = s.status;
         document.getElementById("count").textContent = `${s.done} / ${s.total || "?"} pages`;
+        document.getElementById("remaining").textContent = timeLeft(s);
         const bar = document.getElementById("bar");
         bar.max = s.total || 1;
         bar.value = s.done;

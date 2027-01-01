@@ -27,6 +27,8 @@ log = logging.getLogger(__name__)
 
 MIN_CONFIDENCE = 70.0
 MAX_EPUB_BYTES = 50 * 1024 * 1024
+ETA_WINDOW = 40  # pages; recent speed, because scanned pages are far slower than text pages
+ETA_MIN_PAGES = 8
 # Progressively smaller images until the book fits Send-to-Kindle's email limit.
 SIZE_STEPS = [(1264, 80), (1264, 60), (1000, 50), (800, 40)]
 
@@ -160,6 +162,14 @@ def ocr_page(
     return lines, confidence
 
 
+def remaining_seconds(finished: list[float], left: int) -> int | None:
+    """Rough time for `left` more pages, from when recent pages finished (None: too early)."""
+    recent = finished[-ETA_WINDOW:]
+    if not left or len(recent) < ETA_MIN_PAGES:
+        return None
+    return round((recent[-1] - recent[0]) / (len(recent) - 1) * left)
+
+
 def analyse(
     store: Store, cid: str, engine: Engine | None = None, workers: int | None = None
 ) -> None:
@@ -175,13 +185,19 @@ def analyse(
     done = len(cached)
     store.update(cid, progress={"done": done, "total": total})
     progress_lock = threading.Lock()
+    finished: list[float] = []
 
     def finish(page: PageResult) -> None:
         nonlocal done
         store.save_page(cid, page)
         with progress_lock:
             done += 1
-            store.update(cid, progress={"done": done, "total": total})
+            finished.append(time.monotonic())
+            progress = {"done": done, "total": total}
+            remaining = remaining_seconds(finished, total - done)
+            if remaining is not None:
+                progress["remaining"] = remaining
+            store.update(cid, progress=progress)
 
     def run_ocr(page: PageResult) -> None:
         try:
