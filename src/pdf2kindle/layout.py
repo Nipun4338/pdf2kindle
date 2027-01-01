@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 
 from pdf2kindle import bengali
 from pdf2kindle.model import Figure, Line, PageMode, PageResult, TocEntry
+from pdf2kindle.ocr_cleanup import UNREAD_NUMBER, clean_pages
 
 NOISE_ZONE = 0.1  # top/bottom share of the page where running headers/footers live
 _DIGITS = re.compile(r"[0-9০-৯]+")
@@ -22,6 +23,7 @@ class Block:
     text: str = ""
     level: int = 0  # headings: 1 or 2
     lang: str = "en"
+    numbered: bool = False  # a heading that is only a chapter number
     figure: Figure | None = None
     notes: list[str] = field(default_factory=list)  # footnotes found on this block's page
 
@@ -62,6 +64,8 @@ def find_noise(pages: list[PageResult]) -> set[tuple[int, int]]:
     headings: set[str] = set()
     for n, page in enumerate(text_pages):
         for i, line in enumerate(page.lines):
+            if line.boxed:
+                continue
             text, heading = line.text.strip().lower(), line.size >= big
             if heading:
                 headings.add(text)
@@ -193,6 +197,11 @@ def _page_blocks(
         while figures and figures[0].top < line.top:
             blocks.append(Block("figure", page.index, figure=figures.pop(0)))
             prev = None
+        if line.boxed:
+            numbered = line.text != UNREAD_NUMBER
+            blocks.append(Block("h", page.index, line.text, level=1, numbered=numbered))
+            prev = None
+            continue
         level = _heading_level(line, body)
         if level and page.confidence is not None and not _ocr_heading(line, lines, body, pitch):
             level = 0
@@ -229,6 +238,7 @@ def _page_blocks(
 def build_blocks(
     pages: list[PageResult], strip_noise: bool = True, lang: str | None = None
 ) -> list[Block]:
+    pages = clean_pages(pages)
     body = body_size(pages)
     pitch = ocr_pitch(pages)
     noise = find_noise(pages) if strip_noise else set()
@@ -266,7 +276,8 @@ _NOT_TITLE_END = tuple("।!?,;:-'’”\"")
 
 def _title_like(text: str) -> bool:
     """Could this heading be a chapter title? Not a number, an ISBN, or a line of dialogue."""
-    letters = sum(c.isalpha() or bengali.is_bengali_char(c) for c in text)
+    spelled = text.replace(bengali.HASANTA, "")  # joins letters, and is common in OCR noise
+    letters = sum(c.isalpha() or bengali.is_bengali_char(c) for c in spelled)
     return (
         letters >= 2
         and len(text) <= 60
@@ -278,6 +289,10 @@ def _title_like(text: str) -> bool:
 def headings_toc(blocks: list[Block]) -> list[TocEntry]:
     toc: list[TocEntry] = []
     for b in blocks:
-        if b.kind == "h" and _title_like(b.text) and not (toc and toc[-1].title == b.text):
+        if (
+            b.kind == "h"
+            and (b.numbered or _title_like(b.text))
+            and not (toc and toc[-1].title == b.text)
+        ):
             toc.append(TocEntry(b.text, b.page, b.level))
     return toc

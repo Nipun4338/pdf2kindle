@@ -28,6 +28,7 @@ class Line:
     size: float
     bold: bool = False
     group: int = 0  # lines in different groups never share a paragraph
+    boxed: bool = False  # a chapter number printed white on a black box
 
 
 @dataclass
