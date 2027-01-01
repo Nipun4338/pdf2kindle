@@ -17,6 +17,9 @@ OCR_DPI = 300
 ENGLISH_CONFIDENCE = 85.0
 # ben.traineddata loads eng by itself, so "ben" alone means ben+eng; "~eng" blocks that.
 BENGALI_ONLY = "ben+~eng"
+# Read as Bengali, English turns into ASCII digits ("Life," → "01116,"); Bengali has its own digits.
+# Only pages showing that need the slower mixed reading.
+_ENGLISH_HINT = re.compile(r"[A-Za-z0-9].*[A-Za-z0-9]")
 
 
 class Engine(Protocol):
@@ -172,11 +175,11 @@ class TesseractEngine:
         ]
 
     def recognize(self, image: Image.Image, langs: str) -> tuple[list[Line], float]:
-        found = self._words(image, BENGALI_ONLY if langs == "ben" else langs)
-        text = " ".join(w.text for w in found)
-        if langs == "ben+eng" and bengali.detect_lang(text) == "bn":
-            if re.search(r"[A-Za-z0-9]", text):
-                found = merge_english(found, self._words(image, BENGALI_ONLY))
+        found = self._words(image, BENGALI_ONLY if "ben" in langs else langs)
+        if langs == "ben+eng" and (not found or any(_ENGLISH_HINT.search(w.text) for w in found)):
+            mixed = self._words(image, langs)
+            in_bengali = bengali.detect_lang(" ".join(w.text for w in mixed)) == "bn"
+            found = merge_english(mixed, found) if in_bengali else mixed
 
         lines: dict[tuple[int, ...], list[Word]] = {}
         for w in found:

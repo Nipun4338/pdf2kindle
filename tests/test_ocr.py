@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 from pdf2kindle import bengali
 from pdf2kindle.conversion import Settings, Store, analyse, export
 from pdf2kindle.model import PageMode
-from pdf2kindle.ocr import Word, deskew, merge_english, otsu_threshold
+from pdf2kindle.ocr import TesseractEngine, Word, deskew, merge_english, otsu_threshold
 from tests.conftest import epub_text
 
 
@@ -46,6 +46,27 @@ def test_english_line_missing_from_the_bengali_reading_is_kept():
     words = merge_english(_line(("Who", 96), ("knows", 88)), [])
     assert [w.text for w in words] == ["Who", "knows"]
     assert len({w.line for w in words}) == 1
+
+
+@pytest.mark.parametrize(
+    ("only", "mixed", "passes", "expected"),
+    [
+        ("এই গোপুরম", None, ["ben+~eng"], "এই গোপুরম"),
+        ("এই 01116,", "এই Life,", ["ben+~eng", "ben+eng"], "এই Life,"),
+        ("০1 00001 78", "the Order is", ["ben+~eng", "ben+eng"], "the Order is"),
+    ],
+)
+def test_mixed_reading_only_runs_when_english_is_likely(only, mixed, passes, expected):
+    class Engine(TesseractEngine):
+        def _words(self, image, langs):
+            calls.append(langs)
+            text = only if langs == "ben+~eng" else mixed
+            return _line(*[(word, 95) for word in text.split()])
+
+    calls = []
+    lines, _ = Engine().recognize(None, "ben+eng")
+    assert calls == passes
+    assert [line.text for line in lines] == [expected]
 
 
 @pytest.mark.parametrize(
