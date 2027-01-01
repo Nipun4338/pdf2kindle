@@ -35,11 +35,12 @@
     <thead><tr><th>File</th><th>Status</th><th>Pages</th><th>Started</th><th></th></tr></thead>
     <tbody>
     {% for c in conversions %}
-      <tr>
+      <tr{% if c.status in ("queued", "processing") %} data-status-url="/conversions/{{ c.id }}/status"{% endif %}>
         <td><a href="/conversions/{{ c.id }}">{{ c.metadata.title or c.filename }}</a>
           <div class="muted">{{ c.filename }}</div></td>
         <td><span class="badge {{ c.status }}">{{ c.status }}</span></td>
-        <td>{{ c.progress.done }}/{{ c.progress.total }}</td>
+        <td><span class="count">{{ c.progress.done }}/{{ c.progress.total }}</span>
+          <div class="muted remaining"></div></td>
         <td class="muted">{{ c.created[:16].replace("T", " ") }}</td>
         <td><form action="/conversions/{{ c.id }}/delete" method="post"
                   onsubmit="return confirm('Delete this conversion and its files?')">
