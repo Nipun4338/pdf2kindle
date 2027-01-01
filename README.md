@@ -123,6 +123,9 @@ PDF ─► pdf.py        pdfminer.six lines + fonts, pypdfium2 rendering and boo
     ─► epub.py       EPUB 3 + NCX, embedded Bengali font
 ```
 
+Releases are described in [docs/releasing.md](docs/releasing.md) and listed in the
+[changelog](CHANGELOG.md).
+
 ## Licence
 
 MIT. Noto Serif Bengali is under the SIL Open Font License. The dependencies were chosen to be
