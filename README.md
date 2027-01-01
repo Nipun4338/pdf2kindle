@@ -23,17 +23,67 @@ Everything runs on your own machine: no accounts, no API keys, and your books ne
 
 Vocabulary is defined in [CONTEXT.md](CONTEXT.md); key decisions are in [docs/adr](docs/adr).
 
-## Run it
+## Getting started
 
-### One click
+You don't need any technical knowledge, an account or a payment. You need an internet connection
+the first time only.
 
-- **Windows**: double-click **`run.bat`**.
-- **macOS / Linux**: run `./run.sh`.
+### Windows
 
-The first run installs everything into a local `.venv` (it needs Python 3.12+). On Windows it
-offers to install Tesseract with winget, and on every platform it downloads the Bengali and
-English OCR models. Later runs just start the app and open <http://127.0.0.1:8000> in your browser.
-Close the window or press Ctrl+C to stop it.
+1. **Download** [pdf2kindle.zip](https://github.com/Nipun4338/pdf2kindle/releases/latest/download/pdf2kindle.zip).
+2. **Extract it**: right-click the ZIP file, choose **Extract All**, then **Extract**. Put the
+   folder somewhere you'll find it again, such as Documents.
+3. **Open the extracted folder** and double-click **`run.bat`** (it may show as just `run`).
+   - If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
+     Windows shows this for files downloaded from the internet that it doesn't recognise.
+4. **Wait for the first-time setup**, which takes a few minutes. When it asks to install
+   Tesseract, press **Y**: it is the free tool that reads scanned books. If Windows then asks
+   for permission, click **Yes**.
+5. **Your browser opens** the app. Keep the black window open while you use it, and close it when
+   you're done.
+
+Next time, just double-click `run.bat` again. It starts in a few seconds.
+
+### Mac and Linux
+
+These need a few commands in the Terminal app.
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/), which also takes care of
+   Python.
+2. Install Tesseract, which reads scanned books. On a Mac with [Homebrew](https://brew.sh):
+   `brew install tesseract`. On Ubuntu or Debian: `sudo apt install tesseract-ocr`.
+3. Download and extract
+   [pdf2kindle.zip](https://github.com/Nipun4338/pdf2kindle/releases/latest/download/pdf2kindle.zip).
+4. In Terminal, type `sh ` (with a space), drag `run.sh` from the extracted folder into the window,
+   and press Enter. Use the same step to start it next time.
+
+### Convert your first book
+
+1. Choose your PDF and click **Start conversion**.
+2. Wait for it to finish. Ordinary PDFs are quick; a scanned book of a few hundred pages can take
+   15 minutes or more.
+3. Check the title and the table of contents, then click **Build EPUB** and download the book.
+4. Upload it to [Send to Kindle](https://www.amazon.com/sendtokindle). It appears on your Kindle
+   after a few minutes.
+
+### If something goes wrong
+
+| Problem | What to do |
+|---|---|
+| "Some files are missing" | You opened `run.bat` inside the ZIP. Extract the ZIP first (step 2). |
+| "Setup failed" | Check your internet connection and run `run.bat` again. |
+| The browser didn't open | Open <http://127.0.0.1:8000> yourself while the black window is open. |
+| It says the address or port is already in use | The app is already running. Use the window you already have open. |
+| Pages of a scanned book come out as pictures | Tesseract is missing. Run `run.bat` again and press **Y**. Very faint pages stay as pictures on purpose. |
+| Some words are wrong | The book is a scan and the print is worn. Click **Use image** on a page to keep it as a picture. |
+| A conversion disappeared | Conversions are deleted after 30 days. Download the books you want to keep. |
+
+Still stuck? [Open an issue](https://github.com/Nipun4338/pdf2kindle/issues) and describe what you
+see.
+
+## Other ways to run it
+
+These are for people comfortable with a command line.
 
 ### Docker (Tesseract and the Bengali models included)
 
@@ -127,3 +177,7 @@ PDF ─► pdf.py        pdfminer.six lines + fonts, pypdfium2 rendering and boo
 
 MIT. Noto Serif Bengali is under the SIL Open Font License. The dependencies were chosen to be
 MIT/Apache/BSD-compatible; see [ADR 0001](docs/adr/0001-permissive-pdf-stack-instead-of-pymupdf.md).
+
+---
+
+Made by [Nipun Paul](https://nipun4338.github.io).
