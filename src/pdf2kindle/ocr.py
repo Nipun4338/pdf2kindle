@@ -1,7 +1,9 @@
 """OCR Engines. Every Engine is free and runs locally (ADR 0002)."""
 
 import os
+import re
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
@@ -11,6 +13,10 @@ from pdf2kindle import bengali
 from pdf2kindle.model import Line
 
 OCR_DPI = 300
+# Bengali misread as English scores up to ~82; real English scores 85-96 (338-page test scan).
+ENGLISH_CONFIDENCE = 85.0
+# ben.traineddata loads eng by itself, so "ben" alone means ben+eng; "~eng" blocks that.
+BENGALI_ONLY = "ben+~eng"
 
 
 class Engine(Protocol):
@@ -72,6 +78,53 @@ def preprocess(image: Image.Image, dpi: float) -> Image.Image:
     return gray.point(lambda p: 255 if p > t else 0, mode="1").convert("L")
 
 
+@dataclass
+class Word:
+    text: str
+    conf: float
+    left: int
+    top: int
+    right: int
+    bottom: int
+    line: tuple[int, ...]  # block, paragraph, line
+
+
+def _english_runs(words: list[Word]) -> list[list[Word]]:
+    """Neighbouring non-Bengali words on a line, where at least one is surely English."""
+    runs: list[list[Word]] = []
+    previous = None
+    for w in words:
+        latin = re.search(r"[A-Za-z0-9]", w.text) and not bengali.bengali_ratio(w.text)
+        if latin and previous is not None and previous.line == w.line:
+            runs[-1].append(w)
+        elif latin:
+            runs.append([w])
+        previous = w if latin else None
+    return [
+        run
+        for run in runs
+        if any(w.conf >= ENGLISH_CONFIDENCE and re.search(r"[A-Za-z]", w.text) for w in run)
+    ]
+
+
+def merge_english(mixed: list[Word], bengali_only: list[Word]) -> list[Word]:
+    """The Bengali-only reading, with real English phrases taken from the mixed reading.
+
+    Given both languages, Tesseract reads many worn Bengali words as English ("দ্রাবিড়" → "FIAT").
+    """
+    words = list(bengali_only)
+    for run in _english_runs(mixed):
+        left, right = min(w.left for w in run), max(w.right for w in run)
+        top, bottom = min(w.top for w in run), max(w.bottom for w in run)
+        row = [w for w in words if top < (w.top + w.bottom) / 2 < bottom]
+        covered = [w for w in row if left < (w.left + w.right) / 2 < right]
+        # Without a Bengali line to join, use a key that cannot clash with that pass's own.
+        line = (covered or row)[0].line if row else (-1, *run[0].line)
+        words = [w for w in words if not any(w is c for c in covered)]
+        words += [Word(**{**w.__dict__, "line": line}) for w in run]
+    return sorted(words, key=lambda w: (w.line, w.left))
+
+
 class TesseractEngine:
     name = "tesseract"
 
@@ -100,40 +153,53 @@ class TesseractEngine:
         except Exception:
             return set()
 
-    def recognize(self, image: Image.Image, langs: str) -> tuple[list[Line], float]:
+    def _words(self, image: Image.Image, langs: str) -> list[Word]:
         data = self._tess.image_to_data(
             image, lang=langs, config="--psm 3", output_type=self._tess.Output.DICT
         )
-        lines: dict[tuple[int, int, int], list[int]] = {}
-        for i, word in enumerate(data["text"]):
-            if word.strip():
-                key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
-                lines.setdefault(key, []).append(i)
+        return [
+            Word(
+                text=text,
+                conf=float(data["conf"][i]),
+                left=data["left"][i],
+                top=data["top"][i],
+                right=data["left"][i] + data["width"][i],
+                bottom=data["top"][i] + data["height"][i],
+                line=(data["block_num"][i], data["par_num"][i], data["line_num"][i]),
+            )
+            for i, text in enumerate(data["text"])
+            if text.strip()
+        ]
+
+    def recognize(self, image: Image.Image, langs: str) -> tuple[list[Line], float]:
+        found = self._words(image, BENGALI_ONLY if langs == "ben" else langs)
+        text = " ".join(w.text for w in found)
+        if langs == "ben+eng" and bengali.detect_lang(text) == "bn":
+            if re.search(r"[A-Za-z0-9]", text):
+                found = merge_english(found, self._words(image, BENGALI_ONLY))
+
+        lines: dict[tuple[int, ...], list[Word]] = {}
+        for w in found:
+            lines.setdefault(w.line, []).append(w)
 
         result: list[Line] = []
         weighted = chars = 0.0
-        par_ids: dict[tuple[int, int], int] = {}
-        for (block, par, _), idx in sorted(lines.items(), key=lambda kv: data["top"][kv[1][0]]):
-            words = [data["text"][i] for i in idx]
-            for i in idx:
-                conf = float(data["conf"][i])
-                if conf >= 0:
-                    weighted += conf * len(data["text"][i])
-                    chars += len(data["text"][i])
-            lefts = [data["left"][i] for i in idx]
-            tops = [data["top"][i] for i in idx]
-            bottoms = [data["top"][i] + data["height"][i] for i in idx]
-            rights = [data["left"][i] + data["width"][i] for i in idx]
-            heights = sorted(data["height"][i] for i in idx)
+        par_ids: dict[tuple[int, ...], int] = {}
+        for key, words in sorted(lines.items(), key=lambda kv: kv[1][0].top):
+            for w in words:
+                if w.conf >= 0:
+                    weighted += w.conf * len(w.text)
+                    chars += len(w.text)
+            heights = sorted(w.bottom - w.top for w in words)
             result.append(
                 Line(
-                    text=bengali.normalize_ocr(" ".join(words)),
-                    x0=min(lefts),
-                    x1=max(rights),
-                    top=min(tops),
-                    bottom=max(bottoms),
+                    text=bengali.normalize_ocr(" ".join(w.text for w in words)),
+                    x0=min(w.left for w in words),
+                    x1=max(w.right for w in words),
+                    top=min(w.top for w in words),
+                    bottom=max(w.bottom for w in words),
                     size=heights[len(heights) // 2],
-                    group=par_ids.setdefault((block, par), len(par_ids) + 1),
+                    group=par_ids.setdefault(key[:-1], len(par_ids) + 1),
                 )
             )
         return result, (weighted / chars if chars else 0.0)

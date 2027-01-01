@@ -62,10 +62,15 @@ def fix_visual_order(text: str) -> str:
 
 _PIPE_DANDA = re.compile(r"(?<=[ঀ-৿])\s?[|৷]")
 
+_POUND_VISARGA = re.compile(r"(?<=[ঀ-৿])(\s?)[ঃ?:]*[£©][ঃ?:]*(?=\s|$)(?!\s?[0-9০-৯])")
+
 
 def normalize_ocr(text: str) -> str:
-    """Fix OCR look-alikes: '৷' (U+09F7) or '|' after Bengali text is really a danda '।'."""
-    return _PIPE_DANDA.sub("।", text)
+    """Fix OCR look-alikes after Bengali text.
+
+    '৷' (U+09F7) or '|' is really a danda '।'; '£' or '©' is the 'ঃ' that introduces speech.
+    """
+    return _POUND_VISARGA.sub(r"\1ঃ", _PIPE_DANDA.sub("।", text))
 
 
 def invalid_sequence_ratio(text: str) -> float:
