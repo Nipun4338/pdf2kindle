@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 from pdf2kindle import bengali
 from pdf2kindle.conversion import Settings, Store, analyse, export
 from pdf2kindle.model import PageMode
-from pdf2kindle.ocr import deskew, otsu_threshold
+from pdf2kindle.ocr import TesseractEngine, Word, deskew, merge_english, otsu_threshold
 from tests.conftest import epub_text
 
 
@@ -23,6 +23,64 @@ def test_deskew_straightens_rotated_lines():
         draw.rectangle((60, y, 740, y + 12), fill=0)
     tilted = image.rotate(2, expand=False, fillcolor=255)
     assert deskew(tilted).size != tilted.size  # a correction was applied
+
+
+def _line(*words, line=(1, 1, 1)):
+    return [Word(t, c, i * 100, 0, i * 100 + 90, 40, line) for i, (t, c) in enumerate(words)]
+
+
+def test_bengali_misread_as_english_uses_the_bengali_reading():
+    mixed = _line(("হত।", 90), ("FIAT", 39), ("ANZ", 82), ("একটি", 95))
+    only = _line(("হত।", 90), ("দ্রাবিড়", 40), ("আছে।", 90), ("একটি", 95))
+    assert [w.text for w in merge_english(mixed, only)] == ["হত।", "দ্রাবিড়", "আছে।", "একটি"]
+
+
+def test_real_english_phrase_survives_in_bengali_text():
+    mixed = _line(("বলেছেন,", 90), ("Theosophy", 55), ("is", 96), ("Life", 95), ("এই", 95))
+    only = _line(("বলেছেন,", 90), ("117০০", 18), ("78", 90), ("01116", 55), ("এই", 95))
+    merged = [w.text for w in merge_english(mixed, only)]
+    assert merged == ["বলেছেন,", "Theosophy", "is", "Life", "এই"]
+
+
+def test_english_line_missing_from_the_bengali_reading_is_kept():
+    words = merge_english(_line(("Who", 96), ("knows", 88)), [])
+    assert [w.text for w in words] == ["Who", "knows"]
+    assert len({w.line for w in words}) == 1
+
+
+@pytest.mark.parametrize(
+    ("only", "mixed", "passes", "expected"),
+    [
+        ("এই গোপুরম", None, ["ben+~eng"], "এই গোপুরম"),
+        ("এই 01116,", "এই Life,", ["ben+~eng", "ben+eng"], "এই Life,"),
+        ("০1 00001 78", "the Order is", ["ben+~eng", "ben+eng"], "the Order is"),
+    ],
+)
+def test_mixed_reading_only_runs_when_english_is_likely(only, mixed, passes, expected):
+    class Engine(TesseractEngine):
+        def _words(self, image, langs):
+            calls.append(langs)
+            text = only if langs == "ben+~eng" else mixed
+            return _line(*[(word, 95) for word in text.split()])
+
+    calls = []
+    lines, _ = Engine().recognize(None, "ben+eng")
+    assert calls == passes
+    assert [line.text for line in lines] == [expected]
+
+
+@pytest.mark.parametrize(
+    ("raw", "fixed"),
+    [
+        ("বলল £ এই দেখুন", "বলল ঃ এই দেখুন"),
+        ("বললেন £ঃ না", "বললেন ঃ না"),
+        ("বলল ©", "বলল ঃ"),
+        ("দাম £ 5 মাত্র", "দাম £ 5 মাত্র"),
+        ("Price £ only", "Price £ only"),
+    ],
+)
+def test_visarga_misread_as_pound_sign(raw, fixed):
+    assert bengali.normalize_ocr(raw) == fixed
 
 
 @pytest.mark.ocr

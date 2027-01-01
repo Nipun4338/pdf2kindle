@@ -141,7 +141,7 @@ class Store:
 
 
 def _ocr_langs(engine: Engine, setting: str) -> str:
-    wanted = {"bn": ["ben"], "en": ["eng"]}.get(setting, ["ben", "eng"])
+    wanted = ["eng"] if setting == "en" else ["ben", "eng"]  # Bengali books quote English too
     available = getattr(engine, "languages", lambda: set(wanted))()
     langs = [lang for lang in wanted if lang in available] or ["eng"]
     return "+".join(langs)
