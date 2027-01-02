@@ -44,6 +44,9 @@ the first time only.
 
 Next time, just double-click `run.bat` again. It starts in a few seconds.
 
+**Optional: fewer mistakes in scanned books.** Double-click **`high-accuracy.bat`** once, after the
+first-time setup. See [High accuracy](#high-accuracy-optional).
+
 ### Mac and Linux
 
 These need a few commands in the Terminal app.
@@ -66,6 +69,27 @@ These need a few commands in the Terminal app.
 4. Upload it to [Send to Kindle](https://www.amazon.com/sendtokindle). It appears on your Kindle
    after a few minutes.
 
+### High accuracy (optional)
+
+Worn scans can be read with [Surya](https://github.com/datalab-to/surya) as well as Tesseract. On
+six passages of a worn Bengali book it got 96% of words right, against 90% for Tesseract alone.
+
+- **Setup**: on Windows, double-click `high-accuracy.bat`. Elsewhere, install
+  [llama.cpp](https://github.com/ggml-org/llama.cpp) (on a Mac: `brew install llama.cpp`) and run
+  `uv run pdf2kindle get-high-accuracy`. It downloads about 1.4 GB.
+- **Use**: tick **High accuracy for scanned books** before you start a conversion.
+- **Speed**: about 23 seconds a page on a laptop with a 4 GB graphics card, so a 300-page book
+  takes about two hours. Without a graphics card it takes minutes a page.
+- **Check it**: it can replace an unclear word with a different real word, which is harder to spot
+  than a misspelling.
+- **Licence**: Surya's model is not open source. It is free for research, personal use and
+  companies under $5M in funding or revenue, with
+  [conditions](https://github.com/datalab-to/surya/blob/master/MODEL_LICENSE), and asks
+  you to credit Surya if you share what it produced. pdf2kindle doesn't include it; you download it
+  from its makers.
+
+To remove it, delete the `.pdf2kindle/surya` folder in your home folder.
+
 ### If something goes wrong
 
 | Problem | What to do |
@@ -75,7 +99,7 @@ These need a few commands in the Terminal app.
 | The browser didn't open | Open <http://127.0.0.1:8000> yourself while the black window is open. |
 | It says the address or port is already in use | The app is already running. Use the window you already have open. |
 | Pages of a scanned book come out as pictures | Tesseract is missing. Run `run.bat` again and press **Y**. Very faint pages stay as pictures on purpose. |
-| Some words are wrong | The book is a scan and the print is worn. Click **Use image** on a page to keep it as a picture. |
+| Some words are wrong | The book is a scan and the print is worn. Try [high accuracy](#high-accuracy-optional), or click **Use image** on a page to keep it as a picture. |
 | A conversion disappeared | Conversions are deleted after 30 days. Download the books you want to keep. |
 
 Still stuck? [Open an issue](https://github.com/Nipun4338/pdf2kindle/issues) and describe what you
@@ -125,6 +149,8 @@ Without Tesseract the app still works, but pages that need OCR become page image
 uv run pdf2kindle convert book.pdf book.epub --lang auto
 ```
 
+Add `--accurate` for [high accuracy](#high-accuracy-optional).
+
 ## Using it
 
 1. Upload a PDF. Optionally choose its language and whether to strip headers and footers.
@@ -145,6 +171,7 @@ Conversions are stored in `~/.pdf2kindle` (or `$PDF2KINDLE_DATA_DIR`) and delete
 |---|---|---|
 | `PDF2KINDLE_DATA_DIR` | `~/.pdf2kindle` | where uploads, cached pages and EPUBs live |
 | `PDF2KINDLE_RETENTION_DAYS` | `30` | conversions older than this are removed |
+| `PDF2KINDLE_SURYA_DIR` | `~/.pdf2kindle/surya` | where the optional high-accuracy model lives |
 | `TESSERACT_CMD` | on `PATH` | path to the `tesseract` executable |
 | `TESSDATA_PREFIX` | `~/.pdf2kindle/tessdata` if present | folder with `ben`/`eng` `.traineddata` |
 
@@ -168,6 +195,7 @@ both.
 PDF ─► pdf.py        pdfminer.six lines + fonts, pypdfium2 rendering and bookmarks
     ─► classify.py   Text / Legacy-Encoded / Scanned / Complex per page
     ─► legacy/       Bijoy → Unicode          ocr.py  Tesseract (+ deskew, binarise)
+                                              surya.py  optional high-accuracy wording
     ─► layout.py     page noise, footnotes, headings, paragraphs, de-hyphenation
     ─► assemble.py   chapters from the TOC, figures, Image Fallback pages
     ─► epub.py       EPUB 3 + NCX, embedded Bengali font

@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
+from pdf2kindle import surya
 from pdf2kindle.conversion import Settings, Status, Store, Worker, effective_pages, export
 from pdf2kindle.model import PageMode
 from pdf2kindle.ocr import default_engine
@@ -57,7 +58,12 @@ def create_app(
         return templates.TemplateResponse(
             request,
             "index.html",
-            {"conversions": store.all(), "ocr": engine.available(), "retention": days},
+            {
+                "conversions": store.all(),
+                "ocr": engine.available(),
+                "accurate": engine.available() and surya.available(),
+                "retention": days,
+            },
         )
 
     @app.post("/conversions")
@@ -66,6 +72,7 @@ def create_app(
         lang: Annotated[str, Form()] = "auto",
         strip_noise: Annotated[bool, Form()] = False,
         grayscale: Annotated[bool, Form()] = False,
+        accurate: Annotated[bool, Form()] = False,
     ):
         data = await file.read(MAX_UPLOAD + 1)
         if len(data) > MAX_UPLOAD:
@@ -73,7 +80,10 @@ def create_app(
         if not data.startswith(b"%PDF"):
             raise HTTPException(400, "That file is not a PDF")
         settings = Settings(
-            lang if lang in ("auto", "bn", "en") else "auto", strip_noise, grayscale
+            lang if lang in ("auto", "bn", "en") else "auto",
+            strip_noise,
+            grayscale,
+            accurate and surya.available(),
         )
         cid = store.create(file.filename or "book.pdf", data, settings)
         worker.submit(cid)

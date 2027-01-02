@@ -23,6 +23,10 @@
         Remove running headers, footers &amp; page numbers</label>
       <label class="check"><input type="checkbox" name="grayscale" value="true">
         Grayscale images</label>
+      {% if accurate %}
+      <label class="check"><input type="checkbox" name="accurate" value="true">
+        High accuracy for scanned books (much slower)</label>
+      {% endif %}
     </div>
     <button type="submit" class="primary">Start conversion</button>
   </form>
