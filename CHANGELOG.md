@@ -4,6 +4,9 @@ Notable changes in each release. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+- Optional high accuracy for scanned books, using Surya. It makes fewer mistakes on worn print but
+  is much slower. It is a separate download with its own licence; see the README.
+
 ## [0.1.0] - 2027-01-01
 
 First release.

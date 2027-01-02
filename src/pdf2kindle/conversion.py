@@ -16,7 +16,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from pdf2kindle import bengali, classify, layout
+from pdf2kindle import bengali, classify, layout, surya
 from pdf2kindle.assemble import ImageSettings, assemble, jpeg
 from pdf2kindle.epub import write_epub
 from pdf2kindle.model import Line, PageKind, PageMode, PageResult, TocEntry
@@ -46,6 +46,7 @@ class Settings:
     lang: str = "auto"  # auto | bn | en
     strip_noise: bool = True
     grayscale: bool = False
+    accurate: bool = False  # read scanned pages with Surya: slower, fewer mistakes
 
 
 class Store:
@@ -171,18 +172,38 @@ def _read_boxed_numbers(image: Image.Image, lines: list[Line], engine: Engine) -
     return lines
 
 
+def _read_accurately(image: Image.Image, lines: list[Line], reader) -> tuple[list[Line], str]:
+    """`lines` reworded by the high-accuracy reader where possible, and a note for the report."""
+    try:
+        reading = reader.read(image)
+    except (OSError, RuntimeError):
+        log.exception("high-accuracy reading failed")
+        reading = None
+    better = surya.fit(lines, reading) if reading else None
+    if better is None:
+        return lines, "; high accuracy didn't work here, standard reading used"
+    return better, "; high accuracy"
+
+
 def ocr_page(
-    src: SourcePdf, index: int, width: float, height: float, engine: Engine, langs: str
-) -> tuple[list, float]:
+    src: SourcePdf,
+    index: int,
+    width: float,
+    height: float,
+    engine: Engine,
+    langs: str,
+    reader: surya.SuryaReader | None = None,
+) -> tuple[list[Line], float, str]:
     image = preprocess(src.render(index, dpi=OCR_DPI), OCR_DPI)
     lines, confidence = engine.recognize(image, langs)
     lines = _read_boxed_numbers(image, lines, engine)
+    lines, note = _read_accurately(image, lines, reader) if reader and lines else (lines, "")
     # Pixel → point coordinates (deskew may have grown the canvas slightly; close enough).
     sx, sy = width / image.width, height / image.height
     for ln in lines:
         ln.x0, ln.x1, ln.top, ln.bottom = ln.x0 * sx, ln.x1 * sx, ln.top * sy, ln.bottom * sy
         ln.size = ln.size * sy
-    return lines, confidence
+    return lines, confidence, note
 
 
 def remaining_seconds(finished: list[float], left: int) -> int | None:
@@ -194,7 +215,11 @@ def remaining_seconds(finished: list[float], left: int) -> int | None:
 
 
 def analyse(
-    store: Store, cid: str, engine: Engine | None = None, workers: int | None = None
+    store: Store,
+    cid: str,
+    engine: Engine | None = None,
+    workers: int | None = None,
+    reader_factory=surya.SuryaReader,
 ) -> None:
     """Classify every page (OCR where needed), caching each page, then propose a TOC."""
     meta = store.update(cid, status=Status.PROCESSING, error="")
@@ -203,6 +228,7 @@ def analyse(
     src = SourcePdf(pdf_path)
     engine = engine or default_engine()
     langs = _ocr_langs(engine, settings.lang) if engine.available() else ""
+    reader = reader_factory() if settings.accurate else None
     total = len(src)
     cached = {i for i in range(total) if store.page_path(cid, i).exists()}
     done = len(cached)
@@ -224,9 +250,10 @@ def analyse(
 
     def run_ocr(page: PageResult) -> None:
         try:
-            page.lines, page.confidence = ocr_page(
-                src, page.index, page.width, page.height, engine, langs
+            page.lines, page.confidence, note = ocr_page(
+                src, page.index, page.width, page.height, engine, langs, reader
             )
+            page.reason += note
             text = "\n".join(ln.text for ln in page.lines)
             page.lang = bengali.detect_lang(text) if text else page.lang
             if page.confidence < MIN_CONFIDENCE:
@@ -262,6 +289,8 @@ def analyse(
                     page.reason += "; no OCR engine installed"
                     finish(page)
                 else:
+                    if reader:
+                        reader.start()  # here, so that a broken setup fails the whole Conversion
                     futures.append(pool.submit(run_ocr, page))
             else:
                 finish(page)
@@ -269,6 +298,8 @@ def analyse(
             f.result()
     finally:
         pool.shutdown(wait=True)
+        if reader:
+            reader.close()
 
     meta = store.load(cid)
     pdf_meta = src.metadata()
