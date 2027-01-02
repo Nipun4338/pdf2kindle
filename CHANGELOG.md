@@ -4,6 +4,11 @@ Notable changes in each release. Versions follow [Semantic Versioning](https://s
 
 ## [Unreleased]
 
+## [0.2.1] - 2027-01-02
+
+- Clearer instructions in the README: adding and using high accuracy step by step, updating to a new
+  version, and fixes for more common problems. The app itself works the same as 0.2.0.
+
 ## [0.2.0] - 2027-01-02
 
 - New optional **high accuracy** for scanned books, using Surya. In a test on a worn Bengali book it

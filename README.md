@@ -258,4 +258,4 @@ MIT/Apache/BSD-compatible; see [ADR 0001](docs/adr/0001-permissive-pdf-stack-ins
 
 ---
 
-Made by [Nipun Paul](https://nipun4338.github.io).
+Made by [Nipun Paul](https://nipun4338.github.io), with the help of [Claude](https://claude.com).
