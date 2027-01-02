@@ -44,8 +44,7 @@ the first time only.
 
 Next time, just double-click `run.bat` again. It starts in a few seconds.
 
-**Optional: fewer mistakes in scanned books.** Double-click **`high-accuracy.bat`** once, after the
-first-time setup. See [High accuracy](#high-accuracy-optional).
+Converting old, worn scans? You can add [high accuracy](#high-accuracy-optional) for fewer mistakes.
 
 ### Mac and Linux
 
@@ -71,24 +70,68 @@ These need a few commands in the Terminal app.
 
 ### High accuracy (optional)
 
-Worn scans can be read with [Surya](https://github.com/datalab-to/surya) as well as Tesseract. On
-six passages of a worn Bengali book it got 96% of words right, against 90% for Tesseract alone.
+Books scanned from old, worn print come out with some wrong words. High accuracy makes fewer
+mistakes by also reading the pages with [Surya](https://github.com/datalab-to/surya), another
+program that runs on your computer. On six passages of a worn Bengali book it got 96% of words
+right, against 90% without it.
 
-- **Setup**: on Windows, double-click `high-accuracy.bat`. Elsewhere, install
-  [llama.cpp](https://github.com/ggml-org/llama.cpp) (on a Mac: `brew install llama.cpp`) and run
-  `uv run pdf2kindle get-high-accuracy`. It downloads about 1.4 GB.
-- **Use**: tick **High accuracy for scanned books** before you start a conversion.
-- **Speed**: about 23 seconds a page on a laptop with a 4 GB graphics card, so a 300-page book
-  takes about two hours. Without a graphics card it takes minutes a page.
-- **Check it**: it can replace an unclear word with a different real word, which is harder to spot
-  than a misspelling.
-- **Licence**: Surya's model is not open source. It is free for research, personal use and
-  companies under $5M in funding or revenue, with
-  [conditions](https://github.com/datalab-to/surya/blob/master/MODEL_LICENSE), and asks
-  you to credit Surya if you share what it produced. pdf2kindle doesn't include it; you download it
-  from its makers.
+It is much slower, and works best on a computer with a separate graphics card (NVIDIA, for example).
+You don't need it for ordinary PDFs.
 
-To remove it, delete the `.pdf2kindle/surya` folder in your home folder.
+**Add it on Windows (once only)**
+
+1. Set up the app with `run.bat` first, if you haven't yet.
+2. In the same folder, double-click **`high-accuracy.bat`**.
+3. Read the licence terms it links to, and press **Y** if you accept them.
+4. Wait for **"High accuracy is ready."** It downloads about 1.4 GB, so this can take a while.
+5. Start the app with `run.bat`. If it was already open, reload the page in your browser.
+
+**Add it on a Mac or Linux (once only)**
+
+1. Install [llama.cpp](https://github.com/ggml-org/llama.cpp), which runs Surya. On a Mac with
+   Homebrew, type `brew install llama.cpp` in Terminal.
+2. Read [Surya's licence terms](https://github.com/datalab-to/surya/blob/master/MODEL_LICENSE).
+3. In Terminal, type `cd ` (with a space), drag the extracted folder into the window, and press
+   Enter.
+4. Type `uv run pdf2kindle get-high-accuracy`, press Enter, and wait for "High accuracy is ready."
+   It downloads about 1.4 GB.
+
+**Use it**
+
+1. Choose your PDF and tick **High accuracy for scanned books** before you click **Start
+   conversion**. The box starts unticked for every book.
+2. Allow plenty of time: a 300-page scan takes about two hours on a laptop with a 4 GB graphics card.
+   Without a separate graphics card it can take minutes a page.
+3. Keep your computer plugged in and awake, and keep the black window open. If it does stop, start
+   the app again and the book continues from the last finished page.
+4. To see that it worked, look at **Notes** in the conversion report:
+   - **"high accuracy"**: the page was read with high accuracy.
+   - **"high accuracy didn't work here, standard reading used"**: the page has the normal reading.
+   - Neither: high accuracy wasn't used. Either the box wasn't ticked, or the page's text could be
+     copied directly.
+
+It still makes mistakes, and sometimes puts a different real word in place of an unclear one, which is
+harder to notice than a misspelling.
+
+**Licence**: Surya's model is not open source. It is free for research, personal use and companies
+under $5M in funding or revenue, with
+[conditions](https://github.com/datalab-to/surya/blob/master/MODEL_LICENSE), and asks you to credit
+Surya if you share what it produced. pdf2kindle doesn't include it; you download it from its makers.
+
+To remove it, delete the `surya` folder inside the `.pdf2kindle` folder in your home folder
+(on Windows, `C:\Users\your name\.pdf2kindle`).
+
+### Update to a new version
+
+1. Close the app, including its black window.
+2. Download the new
+   [pdf2kindle.zip](https://github.com/Nipun4338/pdf2kindle/releases/latest/download/pdf2kindle.zip)
+   and extract it to a new folder.
+3. Start it from the new folder, just like the first time. It sets itself up again, which takes a few
+   minutes.
+4. When it works, you can delete the old folder.
+
+Your converted books and high accuracy are stored separately, so they are still there.
 
 ### If something goes wrong
 
@@ -100,6 +143,10 @@ To remove it, delete the `.pdf2kindle/surya` folder in your home folder.
 | It says the address or port is already in use | The app is already running. Use the window you already have open. |
 | Pages of a scanned book come out as pictures | Tesseract is missing. Run `run.bat` again and press **Y**. Very faint pages stay as pictures on purpose. |
 | Some words are wrong | The book is a scan and the print is worn. Try [high accuracy](#high-accuracy-optional), or click **Use image** on a page to keep it as a picture. |
+| There is no **High accuracy** box | Run `high-accuracy.bat` and wait for "High accuracy is ready.", then reload the page. Tesseract must be installed too. |
+| The high accuracy download failed | Check your internet connection and run `high-accuracy.bat` again. Files that finished are kept. |
+| High accuracy takes minutes a page | It isn't using a separate graphics card. Close games and other heavy programs, then restart the app. Without such a card it is always this slow. |
+| A conversion stopped halfway | Start the app again. It continues from the last finished page. |
 | A conversion disappeared | Conversions are deleted after 30 days. Download the books you want to keep. |
 
 Still stuck? [Open an issue](https://github.com/Nipun4338/pdf2kindle/issues) and describe what you
